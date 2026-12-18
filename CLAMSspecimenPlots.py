@@ -123,12 +123,51 @@ class SpecPlotsDialog(QDialog, ui_CPSSpecPlots.Ui_Dialog):
         # ==========================================
         # PLOT 2: OTOLITH FREQUENCY (Entire Survey)
         # ==========================================
-        # Notice we omit 'event_id' here to grab data for the entire survey
-        sql_oto = (f"SELECT {length_col}, alpha_barcode FROM {self.parent().schema}.v_specimen_measurements "
-                   f"WHERE ship = {self.parent().ship} AND survey = {self.parent().survey} "
-                   f"AND species_code = {self.parent().activeSpcCode} "
-                   f"AND {length_col} IS NOT NULL")
-                   
+        # For northern anchovy, we want the plots to restart when we get to the northern stock (>40.44 latitude)
+        # for all other species, the plots will be for the entire survey 
+        stock_filter = None  # Will be 'central', 'northern', or None
+
+        # 1. If Northern Anchovy (161828), check the current haul's LatitudeEQ
+        if species_code == '161828':
+            lat_sql = (f"SELECT parameter_value FROM {self.parent().schema}.event_data "
+                       f"WHERE ship = {self.parent().ship} AND survey = {self.parent().survey} "
+                       f"AND event_id = {self.parent().activeHaul} "
+                       f"AND event_parameter = 'LatitudeEQ'")
+            lat_query = self.parent().db.dbQuery(lat_sql)
+            active_lat_row = lat_query.first()
+
+            if active_lat_row and active_lat_row[0] is not None:
+                try:
+                    active_lat = float(active_lat_row[0])
+                    if active_lat < 40.44:
+                        stock_filter = 'central'
+                        self.OtoLengthPlot.setTitle("Otolith vs. Lengths Taken - Central Stock", color="b", size="12pt")
+                    else:
+                        stock_filter = 'northern'
+                        self.OtoLengthPlot.setTitle("Otolith vs. Lengths Taken - Northern Stock", color="b", size="12pt")
+                except ValueError:
+                    self.OtoLengthPlot.setTitle("Otolith vs. Lengths Taken - Whole Survey", color="b", size="12pt")
+            else:
+                self.OtoLengthPlot.setTitle("Otolith vs. Lengths Taken - Whole Survey (No Lat)", color="b", size="12pt")
+        else:
+            self.OtoLengthPlot.setTitle("Otolith vs. Lengths Taken - Whole Survey", color="b", size="12pt")
+
+        # 2. Query survey-wide data (joining event_data if filtering anchovy by stock)
+        if stock_filter is not None:
+            sql_oto = (f"SELECT v.{length_col}, v.alpha_barcode, ed.parameter_value "
+                       f"FROM {self.parent().schema}.v_specimen_measurements v "
+                       f"JOIN {self.parent().schema}.event_data ed "
+                       f"  ON v.ship = ed.ship AND v.survey = ed.survey AND v.event_id = ed.event_id "
+                       f"WHERE v.ship = {self.parent().ship} AND v.survey = {self.parent().survey} "
+                       f"AND v.species_code = {self.parent().activeSpcCode} "
+                       f"AND v.{length_col} IS NOT NULL "
+                       f"AND ed.event_parameter = 'LatitudeEQ'")
+        else:
+            sql_oto = (f"SELECT {length_col}, alpha_barcode FROM {self.parent().schema}.v_specimen_measurements "
+                       f"WHERE ship = {self.parent().ship} AND survey = {self.parent().survey} "
+                       f"AND species_code = {self.parent().activeSpcCode} "
+                       f"AND {length_col} IS NOT NULL")
+
         query_oto = self.parent().db.dbQuery(sql_oto)
 
         # Initialize dictionaries to hold our counts for each bin
@@ -136,22 +175,33 @@ class SpecPlotsDialog(QDialog, ui_CPSSpecPlots.Ui_Dialog):
         oto_counts = {b: 0 for b in bins}
 
         for row in query_oto:
+            # 3. Skip fish from the other stock if stock_filter is active
+            if stock_filter is not None:
+                try:
+                    haul_lat = float(row[2])
+                except (ValueError, TypeError):
+                    continue
+                if stock_filter == 'central' and haul_lat >= 40.44:
+                    continue
+                elif stock_filter == 'northern' and haul_lat < 40.44:
+                    continue
+
             length_val = float(row[0])
             barcode = row[1]
-            
+
             # Replicate R's cut() function by flooring to the nearest bin step
             bin_val = int((length_val // bin_step) * bin_step)
-            
+
             if bin_val in bins:
-                if barcode: 
+                if barcode:
                     # Has a barcode -> It's an Otolith
                     oto_counts[bin_val] += 1
-                else: 
+                else:
                     # No barcode -> It's just a Length
                     len_only_counts[bin_val] += 1
 
         self.OtoLengthPlot.clear()
-        
+
         # Add a legend if it doesn't already exist
         if self.OtoLengthPlot.plotItem.legend is None:
             legend = self.OtoLengthPlot.addLegend()
@@ -160,27 +210,23 @@ class SpecPlotsDialog(QDialog, ui_CPSSpecPlots.Ui_Dialog):
             legend.clear()
 
         # Anchor the top-right of the legend (1, 0) to the top-right of the plot (1, 0)
-        # The offset=(-10, 10) gives it a nice 10-pixel padding from the very edge
         legend.anchor((1, 0), (1, 0), offset=(-10, 10))
 
         # Extract data into lists for plotting
         x_vals = list(oto_counts.keys())
         oto_y = list(oto_counts.values())
-        
+
         # To mimic a stacked bar chart, the background bar must be the TOTAL height
         total_y = [len_only_counts[x] + oto_counts[x] for x in x_vals]
 
-        # Draw the total (Lengths + Otoliths) as dark grey in the back
-        bg_total = pg.BarGraphItem(x=x_vals, height=total_y, width=bin_step*0.9, brush='black', name='Lengths')
+        # Draw the total (Lengths + Otoliths) in the back
+        bg_total = pg.BarGraphItem(x=x_vals, height=total_y, width=bin_step * 0.9, brush='black', name='Lengths')
         self.OtoLengthPlot.addItem(bg_total)
-        
-        # Draw the Otoliths as black in the front
-        bg_oto = pg.BarGraphItem(x=x_vals, height=oto_y, width=bin_step*0.9, brush='darkgray', name='Otoliths')
+
+        # Draw the Otoliths in the front
+        bg_oto = pg.BarGraphItem(x=x_vals, height=oto_y, width=bin_step * 0.9, brush='darkgray', name='Otoliths')
         self.OtoLengthPlot.addItem(bg_oto)
 
-# --- ADD THE HORIZONTAL LINE ---
-        # pos=50 sets the Y intercept. angle=0 makes it horizontal.
-        # We use a dashed red line (style=Qt.PenStyle.DashLine) so it is highly visible.
+        # --- ADD THE HORIZONTAL LINE ---
         hline = pg.InfiniteLine(pos=50, angle=0, pen=pg.mkPen('r', width=2, style=Qt.PenStyle.DashLine))
         self.OtoLengthPlot.addItem(hline)
-      
