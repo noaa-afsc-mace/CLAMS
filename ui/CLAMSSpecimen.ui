@@ -578,7 +578,7 @@
             </font>
            </property>
            <property name="text">
-            <string>LW Only</string>
+            <string>Disable Optional</string>
            </property>
           </widget>
          </item>

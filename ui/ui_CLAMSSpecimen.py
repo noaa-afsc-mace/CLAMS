@@ -1,4 +1,4 @@
-# Form implementation generated from reading ui file 'CLAMSSpecimen.ui'
+# Form implementation generated from reading ui file 'C:\CLAMS_WPy64-31260_Deploy\CLAMS\ui\CLAMSSpecimen.ui'
 #
 # Created by: PyQt6 UI code generator 6.8.0
 #
@@ -440,7 +440,7 @@ class Ui_clamsSpecimen(object):
         self.autoCheck.setText(_translate("clamsSpecimen", "Auto Next"))
         self.picLabel.setText(_translate("clamsSpecimen", "<Image Unavailable>"))
         self.label_3.setText(_translate("clamsSpecimen", "Sampling Method"))
-        self.lwOnlyCheckBox.setText(_translate("clamsSpecimen", "LW Only"))
+        self.lwOnlyCheckBox.setText(_translate("clamsSpecimen", "Disable Optional"))
         self.cycleBtn.setText(_translate("clamsSpecimen", "Next"))
         self.addspcBtn.setText(_translate("clamsSpecimen", "Species"))
         self.protoBtn.setText(_translate("clamsSpecimen", "Protocol"))
@@ -450,13 +450,3 @@ class Ui_clamsSpecimen(object):
         self.plotsView.setText(_translate("clamsSpecimen", "Show Plots"))
         self.printBtn.setText(_translate("clamsSpecimen", "Print"))
         self.doneBtn.setText(_translate("clamsSpecimen", "Done"))
-
-
-if __name__ == "__main__":
-    import sys
-    app = QtWidgets.QApplication(sys.argv)
-    clamsSpecimen = QtWidgets.QDialog()
-    ui = Ui_clamsSpecimen()
-    ui.setupUi(clamsSpecimen)
-    clamsSpecimen.show()
-    sys.exit(app.exec())
