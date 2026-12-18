@@ -354,7 +354,6 @@ class CLAMSSpecimen(QDialog, ui_CLAMSSpecimen.Ui_clamsSpecimen):
 
         # Trigger checkConditionals to immediately update button states
         self.checkConditionals()
-        self.resetColors()
 
     def getSpecies(self):
         '''getSpecies is called when initializing the module and then when the new species button is pressed.
@@ -1167,58 +1166,64 @@ class CLAMSSpecimen(QDialog, ui_CLAMSSpecimen.Ui_clamsSpecimen):
 
 
     def checkConditionals(self):
-            self.buttonEnable = []
+        self.buttonEnable = []
 
-            for i in self.iterator:
-                self.buttonEnable.append([True, False])
+        for i in self.iterator:
+            self.buttonEnable.append([True, False])
 
-            for condObj in self.conditionals:
-                condObj = condObj(self.db, self.schema, self.activeSpcCode, self)
-                self.buttonEnable = condObj.evaluate(self.measureType,  self.values, self.buttonEnable)
+        for condObj in self.conditionals:
+            condObj = condObj(self.db, self.schema, self.activeSpcCode, self)
+            self.buttonEnable = condObj.evaluate(self.measureType, self.values, self.buttonEnable)
 
-            # Check if LW Only override is active
-            lw_only_active = hasattr(self, 'lwOnlyCheckBox') and self.lwOnlyCheckBox.isChecked()
+        # Check if LW Only override is active
+        lw_only_active = hasattr(self, 'lwOnlyCheckBox') and self.lwOnlyCheckBox.isChecked()
 
-            for i in self.iterator:
-                btn = self.buttons[i]
-                
-                m_type = self.measureType[i].lower()
-                is_lw = (m_type in self.length_types) or ('length' in m_type) or ('weight' in m_type)
+        for i in self.iterator:
+            btn = self.buttons[i]
 
-                # Apply LW Only override before setting button state
-                if lw_only_active:
-                    if not is_lw:
-                        self.buttonEnable[i] = [False, False]
-                    else:
-                        # Force Length and Weight to bypass conditional scripts
-                        self.buttonEnable[i] = [True, True]
-                        self.forcing[i] = '1'
+            m_type = self.measureType[i].lower()
+            is_lw = (m_type in self.length_types) or ('length' in m_type) or ('weight' in m_type)
+            cond_forced = len(self.buttonEnable[i]) > 1 and self.buttonEnable[i][1]
 
-                # Re-enable buttons that already have a measurement
-                if self.values[i] is not None:
+            # Apply LW Only override, but let triggered conditionals take precedence
+            if lw_only_active:
+                if is_lw:
+                    # Force Length and Weight to bypass conditional scripts
+                    self.buttonEnable[i] = [True, True]
+                    self.forcing[i] = '1'
+                elif cond_forced:
+                    # Conditional triggered: override LW Only and force this measurement
                     self.buttonEnable[i][0] = True
-
-                btn.setEnabled(self.buttonEnable[i][0])
-                
-                # Determine and apply the correct background color cleanly
-                if not self.buttonEnable[i][0]:
-                    btn.setStyleSheet("background-color: gray")
-                    
-                elif self.values[i] is None:
-                    # Update forcing state if conditionals specify it should be forced
-                    if len(self.buttonEnable[i]) > 1 and self.buttonEnable[i][1]:
-                        if not lw_only_active or is_lw:
-                            self.forcing[i] = '1'
-                            
-                    # Color based on forcing state
-                    if self.forcing[i] == '1':
-                        btn.setStyleSheet("background-color: red")
-                    else:
-                        btn.setStyleSheet("background-color: yellow")
-                        
+                    self.forcing[i] = '1'
                 else:
-                    # Measurement exists! No more stuck green colors.
-                    btn.setStyleSheet("background-color: green")
+                    # Not L/W and not forced by a conditional: disable it
+                    self.buttonEnable[i] = [False, False]
+                    self.forcing[i] = '0'
+
+            # Re-enable buttons that already have a measurement
+            if self.values[i] is not None:
+                self.buttonEnable[i][0] = True
+
+            btn.setEnabled(self.buttonEnable[i][0])
+
+            # Determine and apply the correct background color cleanly
+            if not self.buttonEnable[i][0]:
+                btn.setStyleSheet("background-color: gray")
+
+            elif self.values[i] is None:
+                # Update forcing state if conditionals specify it should be forced
+                if cond_forced:
+                    self.forcing[i] = '1'
+
+                # Color based on forcing state
+                if self.forcing[i] == '1':
+                    btn.setStyleSheet("background-color: red")
+                else:
+                    btn.setStyleSheet("background-color: yellow")
+
+            else:
+                # Measurement exists! No more stuck green colors.
+                btn.setStyleSheet("background-color: green")
 
 
     def getNext(self, skipChecks=False):
